@@ -1,2 +1,26 @@
-# emp16fw
-Avatar/HXW EMP16 MIDI controller custom firmware
+# Avatar EMP16 Custom Firmware
+
+Reverse-engineering notes, tooling, and custom firmware for the **Avatar (HXW) EMP16** MIDI pad controller.
+
+## Goals
+
+- Easier, direct configuration of control surfaces (pads, knobs, faders, and buttons).
+- External control of the pad RGB LEDs (using pad LEDs as MIDI/SysEx-addressable outputs).
+- Clean-slate custom firmware (or documented hardware abstraction) for the onboard `N32G452RBL7` MCU.
+
+## Repository Structure
+
+```text
+.
+├── AGENTS.md           # Persistent rules/constraints for AI coding agents
+├── README.md
+└── docs/
+    ├── hardware.md     # PCB, IC, and pinout documentation
+    ├── project.md      # Roadmap, milestones, and tooling notes
+    └── media/          # PCB teardown photos
+```
+
+## Documentation
+
+- [Hardware Overview](docs/hardware.md)
+- [Project Plan & Milestones](docs/project.md)
