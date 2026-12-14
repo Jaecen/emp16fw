@@ -105,6 +105,7 @@ def main() -> int:
     p_mon.add_argument("--seconds", type=float, default=15.0)
 
     sub.add_parser("map-buttons", help="Interactively label matrix buttons as you press them")
+    sub.add_parser("reboot-dfu", help="Send SysEx command to reboot EMP16 into USB DFU bootloader")
 
     args = parser.parse_args()
 
@@ -112,7 +113,7 @@ def main() -> int:
     client = ctypes.c_uint32()
     cm.MIDIClientCreate(cname, None, None, ctypes.byref(client))
 
-    if args.cmd in ("cc", "note"):
+    if args.cmd in ("cc", "note", "reboot-dfu"):
         dst, dname = find_endpoint(False, args.port)
         outport = ctypes.c_uint32()
         cm.MIDIOutputPortCreate(client, cname, ctypes.byref(outport))
@@ -123,10 +124,14 @@ def main() -> int:
                 send_bytes(outport.value, dst, [0xB0 | (args.channel & 0xF), cc & 0x7F, val & 0x7F])
                 time.sleep(0.015)
             print(f"Sent {len(args.pairs)} CC message(s) to {dname}")
-        else:
+        elif args.cmd == "note":
             status = (0x90 if args.vel > 0 else 0x80) | (args.channel & 0xF)
             send_bytes(outport.value, dst, [status, args.note & 0x7F, args.vel & 0x7F])
             print(f"Sent Note {args.note} vel {args.vel} to {dname}")
+        else:
+            sysex = [0xF0, 0x7D, 0x45, 0x4D, 0x50, 0x16, 0x7F, 0xF7]
+            send_bytes(outport.value, dst, sysex)
+            print(f"Sent Reboot-to-DFU SysEx ({bytes(sysex).hex(' ')}) to {dname}")
         return 0
 
     if args.cmd == "monitor":

@@ -55,11 +55,24 @@ Build open, custom firmware for the Avatar EMP16 that allows direct, flexible co
     docker compose build build
     docker compose run --rm build
     ```
-  - **Flash custom firmware to `U6`** *(only after verifying stock backup exists in `backups/` and `+3.3V` on `J8` is disconnected)*:
+  - **Flash bootloader once over SWD** *(only after verifying stock backup exists in `backups/` and `+3.3V` on `J8` is disconnected)*:
     ```bash
-    docker compose run --rm pyocd flash firmware/build/emp16fw.elf
+    docker compose run --rm build-boot
+    docker compose run --rm pyocd flash bootloader/build/emp16boot.elf
     ```
-  - **Restore stock firmware anytime:**
+  - **Update main app firmware over USB DFU (no SWD / case closed!):**
+    ```bash
+    # 1. Build app firmware (linked at 0x08004000)
+    docker compose run --rm build
+
+    # 2. Enter DFU mode via MIDI SysEx (or hold Shift + Menu for 2s / on power-on)
+    python3 tools/midi_tool.py reboot-dfu
+
+    # 3. Flash via Dockerized dfu-util (attach "EMP16 DFU Bootloader" in OrbStack / usbipd)
+    #    or run native `dfu-util -d 1209:e16f -a 0 -D firmware/build/emp16fw.bin`
+    docker compose run --rm dfu -d 1209:e16f -a 0 -D firmware/build/emp16fw.bin
+    ```
+  - **Restore stock firmware anytime (over SWD):**
     ```bash
     docker compose run --rm pyocd flash backups/<stock_flash_dump>.bin --base-address 0x08000000
     ```
@@ -78,6 +91,10 @@ Build open, custom firmware for the Avatar EMP16 that allows direct, flexible co
    - [x] Added Dockerized ARM Cortex-M4F build toolchain (`arm-none-eabi-gcc`, `make`, CMSIS headers from `NSING.N32G45x_DFP`).
    - [x] Verified all 25 addressable RGB LEDs (16 pads + 9 RGB buttons via `U11` on `UART5`) and all 9 single-color button LEDs (`U7` `74HC595` on remapped `SPI2` + `PC13`).
    - [x] Enumerated as a class-compliant USB 2.0 FS USB-MIDI device (`EMP16 Custom MIDI`, `0x1209:0xE160`) and verified bidirectional USB-MIDI TX/RX loopback.
+3.5. **USB DFU 1.1 Bootloader (Completed)**
+   - [x] Implemented 16 KB USB DFU 1.1 bootloader (`bootloader/`, `4.3 KB` used) at `0x08000000–0x08003FFF` with strict app-region `[0x08004000, 0x0801E000)` write/verify protection and Microsoft OS 1.0 `WINUSB` descriptor (driverless on Windows).
+   - [x] Relocated main app to `0x08004000` (`104 KB` app slot + `8 KB` persistent config slot at `0x0801E000`).
+   - [x] Verified hands-free `reboot-dfu` MIDI SysEx (`F0 7D 45 4D 50 16 7F F7`), clean exit-0 `dfu-util` flashing over USB, and automatic reboot into `EMP16 Custom MIDI`.
 4. **Full Control Surface & LED Output Firmware (Next Stage)**
    - Velocity-sensitive pad scanning + curve/threshold calibration.
    - Knob/fader ADC sampling + smoothing.

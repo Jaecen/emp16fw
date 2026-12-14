@@ -23,6 +23,7 @@ ASM_SRCS := \
 
 INCLUDES := \
 	-Isrc \
+	-Iinclude \
 	-I$(CMSIS_CORE) \
 	-I$(CMSIS_DEV) \
 	-I$(DFP_DIR)/firmware/n32g45x_std_periph_driver/inc

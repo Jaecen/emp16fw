@@ -4,6 +4,7 @@ Thumbs.db
 
 # Firmware backups & build artifacts (never commit stock firmware dumps)
 backups/
+bootloader/build/
 firmware/build/
 *.bin
 *.hex

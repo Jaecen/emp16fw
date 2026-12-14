@@ -1,7 +1,24 @@
 #include "board.h"
+#include "emp16_boot.h"
 #include "led_buttons.h"
 #include "led_rgb.h"
 #include "usb_midi.h"
+
+/* Reboot cleanly into the 16 KB USB DFU 1.1 bootloader */
+static void reboot_to_dfu(void)
+{
+    led_rgb_clear_all();
+    led_buttons_set_mask(0);
+    N32_USB_DP_CTRL &= ~N32_USB_DP_PULLUP;
+    delay_ms(30);
+
+    __disable_irq();
+    EMP16_BOOT_MAILBOX->magic     = EMP16_DFU_MAGIC;
+    EMP16_BOOT_MAILBOX->magic_inv = ~EMP16_DFU_MAGIC;
+    __DSB();
+    NVIC_SystemReset();
+    while (1) {}
+}
 
 /* --------------------------------------------------------------------------
  * SysTick 1 kHz Monotonic Clock
@@ -86,9 +103,66 @@ static uint32_t buttons_scan_raw(void)
  * -------------------------------------------------------------------------- */
 
 static bool s_chase_active = true;
+static uint8_t s_sysex_buf[16];
+static uint8_t s_sysex_len = 0;
+static bool    s_sysex_active = false;
+
+static void handle_sysex_complete(const uint8_t *buf, uint8_t len)
+{
+    /* Reboot to DFU Bootloader: F0 7D 45 4D 50 16 7F F7 */
+    if (len == 8U &&
+        buf[0] == 0xF0U &&
+        buf[1] == EMP16_SYSEX_MFG_ID &&
+        buf[2] == 'E' && buf[3] == 'M' && buf[4] == 'P' &&
+        buf[5] == 0x16U &&
+        buf[6] == EMP16_SYSEX_CMD_DFU &&
+        buf[7] == 0xF7U) {
+        reboot_to_dfu();
+    }
+}
+
+static void handle_sysex_chunk(const uint8_t *bytes, uint8_t n, bool ends)
+{
+    for (uint8_t i = 0; i < n; i++) {
+        uint8_t b = bytes[i];
+        if (b == 0xF0U) {
+            s_sysex_active = true;
+            s_sysex_len = 0;
+        }
+        if (s_sysex_active && s_sysex_len < sizeof(s_sysex_buf)) {
+            s_sysex_buf[s_sysex_len++] = b;
+        }
+        if (b == 0xF7U && s_sysex_active) {
+            s_sysex_active = false;
+            handle_sysex_complete(s_sysex_buf, s_sysex_len);
+            s_sysex_len = 0;
+        }
+    }
+    if (ends) {
+        s_sysex_active = false;
+    }
+}
 
 static void handle_midi_packet(const uint8_t pkt[4])
 {
+    uint8_t cin = pkt[0] & 0x0FU;
+    if (cin == 0x04U) {
+        handle_sysex_chunk(&pkt[1], 3, false);
+        return;
+    }
+    if (cin == 0x05U) {
+        handle_sysex_chunk(&pkt[1], 1, true);
+        return;
+    }
+    if (cin == 0x06U) {
+        handle_sysex_chunk(&pkt[1], 2, true);
+        return;
+    }
+    if (cin == 0x07U) {
+        handle_sysex_chunk(&pkt[1], 3, true);
+        return;
+    }
+
     uint8_t status = pkt[1];
     uint8_t msg    = status & 0xF0U;
     uint8_t d1     = pkt[2] & 0x7FU;
@@ -136,6 +210,11 @@ static void handle_midi_packet(const uint8_t pkt[4])
 
 int main(void)
 {
+    /* Relocate interrupt vector table to relocated app slot (SystemInit resets VTOR to 0x08000000) */
+    SCB->VTOR = EMP16_APP_BASE;
+    __DSB();
+    __ISB();
+
     /* SystemInit() already ran from startup_n32g45x_gcc.s -> 144 MHz SYSCLK */
     SysTick_Config(EMP16_SYSCLK_HZ / 1000UL);
 
@@ -151,6 +230,7 @@ int main(void)
 
     uint32_t last_anim_ms = millis();
     uint32_t last_btn_ms  = millis();
+    uint32_t chord_ms     = 0;
     uint8_t  rgb_step     = 0;
     uint8_t  btn_led_step = 0;
     uint32_t prev_raw     = 0;
@@ -171,7 +251,7 @@ int main(void)
             if (raw == prev_raw && raw != s_btn_state) {
                 uint32_t changed = raw ^ s_btn_state;
                 s_btn_state = raw;
-                for (uint8_t i = 0; i < 24U; i++) {
+                for (uint8_t i = 0; i < 23U; i++) {
                     if ((changed & (1UL << i)) != 0U) {
                         bool down = ((raw & (1UL << i)) != 0U);
                         usb_midi_send_msg3(down ? 0x90U : 0x80U, (uint8_t)(36U + i), down ? 100U : 0U);
@@ -179,6 +259,17 @@ int main(void)
                 }
             }
             prev_raw = raw;
+
+            /* Hold Menu (bit 1) + Shift (bit 10) for 2 seconds to reboot into DFU */
+            const uint32_t dfu_chord = (1UL << 1) | (1UL << 10);
+            if ((s_btn_state & dfu_chord) == dfu_chord) {
+                chord_ms += 10U;
+                if (chord_ms >= 2000U) {
+                    reboot_to_dfu();
+                }
+            } else {
+                chord_ms = 0;
+            }
         }
 
         /* 3. Bring-up animation: chase pad RGB LEDs & button LEDs until host takes over */

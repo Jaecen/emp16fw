@@ -44,3 +44,15 @@ WORKDIR /workspace
 
 ENTRYPOINT ["make"]
 CMD ["-C", "firmware"]
+
+# Lightweight dfu-util stage for USB DFU 1.1 flashing (reuses cached pyocd base)
+FROM pyocd AS dfu
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    dfu-util \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+ENTRYPOINT ["dfu-util"]
+CMD ["--list"]

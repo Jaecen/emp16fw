@@ -1,15 +1,20 @@
-/* Linker script for Nations N32G452RBL7 (128 KB Flash, 80 KB SRAM) */
+/* Linker script for EMP16 Application on Nations N32G452RBL7
+ *   0x08000000 - 0x08003FFF ( 16 KB): USB DFU 1.1 Bootloader
+ *   0x08004000 - 0x0801DFFF (104 KB): Main Application (this image)
+ *   0x0801E000 - 0x0801FFFF (  8 KB): Persistent user config / presets
+ *   0x20013FF0 - 0x20013FFF ( 16 B ): No-init boot mailbox across reset
+ */
 
 ENTRY(Reset_Handler)
 
-_estack = 0x20014000;    /* End of 80 KB SRAM (0x20000000 + 0x14000) */
+_estack = 0x20013FF0;    /* Top of SRAM minus 16-byte boot mailbox */
 _Min_Heap_Size  = 0x200;
 _Min_Stack_Size = 0x800;
 
 MEMORY
 {
-  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 128K
-  RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 80K
+  FLASH (rx)  : ORIGIN = 0x08004000, LENGTH = 104K
+  RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 81904
 }
 
 SECTIONS

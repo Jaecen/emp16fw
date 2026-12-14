@@ -16,6 +16,18 @@ services:
       - "3333:3333"
       - "4444:4444"
 
+  dfu:
+    build:
+      context: ./tools/pyocd
+      dockerfile: Dockerfile
+      target: dfu
+    image: emp16fw-dfu:local
+    privileged: true
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - /dev/bus/usb:/dev/bus/usb
+
   build:
     build:
       context: ./tools/pyocd
@@ -23,6 +35,13 @@ services:
       target: build
     image: emp16fw-build:local
     working_dir: /workspace/firmware
+    command: ["all"]
+    volumes:
+      - .:/workspace
+
+  build-boot:
+    image: emp16fw-build:local
+    working_dir: /workspace/bootloader
     command: ["all"]
     volumes:
       - .:/workspace
