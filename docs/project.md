@@ -48,7 +48,22 @@ Build open, custom firmware for the Avatar EMP16 that allows direct, flexible co
     # If RDP is unlocked, dump 128 KB flash + option bytes to gitignored backups/
     docker compose run --rm --entrypoint python3 pyocd tools/pyocd/inspect_and_backup.py --backup
     ```
-- **Firmware Stack:** C/C++ bare-metal CMSIS (`NSING.N32G45x_DFP` / Nations N32G45x headers) + TinyUSB (or Nations USB FS driver) — confirmed feasible directly on `U6` since `U6` owns host USB (`PA11`/`PA12`).
+- **Firmware Build Toolchain (Dockerized ARM GCC):**
+  - Defined as the `build` target in `tools/pyocd/Dockerfile` and `docker-compose.yml` (`gcc-arm-none-eabi`, `libnewlib-arm-none-eabi`, `make`, plus CMSIS core/device headers extracted from `NSING.N32G45x_DFP` into `/opt/n32g45x-dfp`).
+  - **Build toolchain once & compile firmware:**
+    ```bash
+    docker compose build build
+    docker compose run --rm build
+    ```
+  - **Flash custom firmware to `U6`** *(only after verifying stock backup exists in `backups/` and `+3.3V` on `J8` is disconnected)*:
+    ```bash
+    docker compose run --rm pyocd flash firmware/build/emp16fw.elf
+    ```
+  - **Restore stock firmware anytime:**
+    ```bash
+    docker compose run --rm pyocd flash backups/<stock_flash_dump>.bin --base-address 0x08000000
+    ```
+- **Firmware Stack:** C11 bare-metal CMSIS (`NSING.N32G45x_DFP`) with a self-contained USB 2.0 FS Audio/MIDIStreaming driver directly on `U6` (`PA11`/`PA12`).
 
 ## Milestones
 
@@ -59,10 +74,11 @@ Build open, custom firmware for the Avatar EMP16 that allows direct, flexible co
 2. **Hardware & Pinout Mapping (Completed)**
    - [x] Confirmed USB topology: `U6` (`N32G452RBL7`) enumerates directly as USB-MIDI (`0x35BA:0x1202`); `U11` (`CH552E`) is a 5V `UART5` (`150,000 baud`) → WS2812 RGB LED co-processor.
    - [x] Mapped all 51 `U6` GPIO pins and active peripherals (SSD1306 OLED on `SPI3`, `74HC595` on remapped `SPI2`, 16 pads + 4 faders via `ADC2`/`DMA1` + `PB8`/`PB9`, 6×4 button matrix, 5 rotary encoders, TRS MIDI on `UART4`, BLE on `USART1` + `PA15`).
-3. **Minimal Bring-Up Firmware (Next Stage)**
-   - Blink/control a single pad LED and button LED.
-   - Enumerate as a USB-MIDI device and send/receive basic messages.
-4. **Full Control Surface & LED Output Firmware**
+3. **Minimal Bring-Up Firmware (Completed)**
+   - [x] Added Dockerized ARM Cortex-M4F build toolchain (`arm-none-eabi-gcc`, `make`, CMSIS headers from `NSING.N32G45x_DFP`).
+   - [x] Verified all 25 addressable RGB LEDs (16 pads + 9 RGB buttons via `U11` on `UART5`) and all 9 single-color button LEDs (`U7` `74HC595` on remapped `SPI2` + `PC13`).
+   - [x] Enumerated as a class-compliant USB 2.0 FS USB-MIDI device (`EMP16 Custom MIDI`, `0x1209:0xE160`) and verified bidirectional USB-MIDI TX/RX loopback.
+4. **Full Control Surface & LED Output Firmware (Next Stage)**
    - Velocity-sensitive pad scanning + curve/threshold calibration.
    - Knob/fader ADC sampling + smoothing.
    - MIDI/SysEx protocol for live pad LED control and control-surface configuration.

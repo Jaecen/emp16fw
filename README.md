@@ -20,9 +20,14 @@ Reverse-engineering notes, tooling, and custom firmware for the **Avatar (HXW) E
 │   ├── hardware.md     # PCB, IC, and pinout documentation
 │   ├── project.md      # Roadmap, milestones, and tooling notes
 │   └── media/          # PCB teardown photos
+├── firmware/
+│   ├── Makefile        # Bare-metal Cortex-M4F build (arm-none-eabi-gcc)
+│   ├── n32g452rbl7.ld  # Linker script (128 KB Flash, 80 KB SRAM)
+│   └── src/            # Minimal bring-up firmware (LEDs, buttons, USB-MIDI)
 └── tools/
+    ├── midi_tool.py               # macOS CoreMIDI CLI helper for LED testing & button mapping
     └── pyocd/
-        ├── Dockerfile             # pyOCD + libusb/hidapi + NSING.N32G45x_DFP pack
+        ├── Dockerfile             # Multi-stage pyOCD + ARM GCC build toolchain + NSING.N32G45x_DFP
         ├── dump_peripherals.py    # Read-only live U6 peripheral/GPIO register snapshot
         └── inspect_and_backup.py  # Read-only RDP status check & stock flash dumper
 ```

@@ -3,6 +3,7 @@ services:
     build:
       context: ./tools/pyocd
       dockerfile: Dockerfile
+      target: pyocd
     image: emp16fw-pyocd:local
     privileged: true
     stdin_open: true
@@ -14,6 +15,17 @@ services:
     ports:
       - "3333:3333"
       - "4444:4444"
+
+  build:
+    build:
+      context: ./tools/pyocd
+      dockerfile: Dockerfile
+      target: build
+    image: emp16fw-build:local
+    working_dir: /workspace/firmware
+    command: ["all"]
+    volumes:
+      - .:/workspace
 
   shell:
     image: emp16fw-pyocd:local

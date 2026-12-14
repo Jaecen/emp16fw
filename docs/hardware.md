@@ -72,6 +72,22 @@ Requires `AFIO_RMP_CFG3.SPI2_RMP = 1`.
 | `PC6` | `OUT_PP` | `U7` `RCLK` latch (pin 12, pulsed low → high → low) |
 | `PC13` | `OUT_PP` | 9th single-color button LED (direct GPIO, active-high) |
 
+**Confirmed Single-Color Button LED Map (9 LEDs):**
+
+| Bit | Hardware | Button |
+| :---: | :--- | :--- |
+| `0` | `U7` QA (active-low) | **Menu** |
+| `1` | `U7` QB (active-low) | **16 Level** |
+| `2` | `U7` QC (active-low) | **D** |
+| `3` | `U7` QD (active-low) | **C** |
+| `4` | `U7` QE (active-low) | **B** |
+| `5` | `U7` QF (active-low) | **A** |
+| `6` | `U7` QG (active-low) | **OK** |
+| `7` | `U7` QH (active-low) | **Shift** |
+| `8` | `PC13` (active-high) | **Note Repeat** |
+
+*(The 4 directional buttons are unlit, and the Wireless button LED is powered/driven via BLE module `U1` when `PA15` is enabled.)*
+
 ### UARTs: TRS MIDI, BLE MIDI, and `U11` RGB Co-Processor
 | Peripheral | TX Pin | RX Pin | Baud (8N1) | Target / Function |
 | :--- | :--- | :--- | :--- | :--- |
@@ -79,11 +95,29 @@ Requires `AFIO_RMP_CFG3.SPI2_RMP = 1`.
 | `UART4` | `PC10` (`AF_PP`) | `PC11` (`IN_FLOAT`) | `31,250` | TRS MIDI In/Out (`U8` H11L1 / `U12` 74HC04; test points `UART4_TX`/`UART4_RX`) |
 | `UART5` | `PC12` (`AF_PP`) | `PD2` (`IN_FLOAT`) | `150,000` | `U11` (`CH552E`) RGB LED co-processor (`PC12` → `R56` → `P1.6/RXD1`, `PD2` ← `R57` ← `P1.7/TXD1`) |
 
-#### `U11` (`CH552E`) `UART5` RGB Protocol (Initial Findings)
+#### `U11` (`CH552E`) `UART5` RGB Protocol (Verified on Hardware)
 - **Baud:** `150,000` 8N1 (`BRCF = 0x00F0` at `36 MHz` PCLK1).
-- **Load 64-color palette:** `FF A5 A1 00` followed by `192` bytes (`64 × 3` RGB bytes, 6-bit values `0..63`).
-- **Commit / Enable:** `FF A5 A2 00`.
-- **Single-LED / Mode commands:** 2-byte LED updates (`0x40 + led_idx`, `color_idx` for indices `0..24`), plus mode/brightness command bytes (`0x80`–`0x84`). *(Exact physical LED index order to be verified interactively in Milestone 3.)*
+- **Load 64-color palette:** `FF A5 A1 00` followed by `192` bytes (`64 × 3` **GRB** bytes — native WS2812 byte order — 6-bit values `0..63`).
+- **Commit / Enable:** `FF A5 A2 00`, followed by init bytes `83 82 81 80`.
+- **Single-LED update:** 2-byte command `[0x40 + led_idx, color_idx]` (`led_idx = 0..24`, `color_idx = 0..63`, `0 = off`).
+
+**Confirmed 25 Addressable RGB LED Index Map:**
+
+| Index | Cmd Byte | Physical Control | Index | Cmd Byte | Physical Control |
+| :---: | :---: | :--- | :---: | :---: | :--- |
+| `0` | `0x40` | **Rewind** | `13` | `0x4D` | **Pad 6** |
+| `1` | `0x41` | **Forward** | `14` | `0x4E` | **Pad 10** |
+| `2` | `0x42` | **Cycle Active** | `15` | `0x4F` | **Pad 14** |
+| `3` | `0x43` | **Record** | `16` | `0x50` | **Pad 15** |
+| `4` | `0x44` | **Start** | `17` | `0x51` | **Pad 11** |
+| `5` | `0x45` | **Knob Bank** | `18` | `0x52` | **Pad 7** |
+| `6` | `0x46` | **Step** | `19` | `0x53` | **Pad 3** |
+| `7` | `0x47` | **Play/Stop** | `20` | `0x54` | **Pad 4** |
+| `8` | `0x48` | **Pad 13** | `21` | `0x55` | **Pad 8** |
+| `9` | `0x49` | **Pad 9** | `22` | `0x56` | **Pad 12** |
+| `10` | `0x4A` | **Pad 5** | `23` | `0x57` | **Pad 16** |
+| `11` | `0x4B` | **Pad 1** | `24` | `0x58` | **Full Level** (`RGB30`) |
+| `12` | `0x4C` | **Pad 2** | | | |
 
 ### Analog Pads & Faders (`ADC2` + `DMA1 CH8` + 3× `74HC4052`)
 - **Shared Mux Select Lines:** `PB8` (`OUT_PP`), `PB9` (`OUT_PP`)
@@ -97,9 +131,26 @@ Requires `AFIO_RMP_CFG3.SPI2_RMP = 1`.
 | **2** | `1` | `0` | Pad 5 | Pad 3 | Pad 13 | Pad 11 | Aux | Fader 3 |
 | **3** | `1` | `1` | Pad 8 | Pad 2 | Pad 16 | Pad 10 | Aux | Fader 2 |
 
-### 6×4 Button Matrix (24 Buttons)
+### 6×4 Button Matrix (23 Physical Buttons; Slot 23 Unused)
 - **Columns (Outputs, scanned active-low one at a time):** `PA0`, `PA1`, `PA2`, `PA3`, `PA4`, `PA5` (`OUT_PP`)
 - **Rows (Inputs, active-low):** `PB0`, `PB1`, `PB10`, `PB11` (`IN_FLOAT` with external pull-ups)
+
+**Confirmed Button Matrix Map:**
+
+| Index | Col | Row | Button | Index | Col | Row | Button |
+| :---: | :--- | :--- | :--- | :---: | :--- | :--- | :--- |
+| `0` | `PA0` | `PB0` | **A** | `12` | `PA3` | `PB0` | **D** |
+| `1` | `PA0` | `PB1` | **Menu** | `13` | `PA3` | `PB1` | **Note Repeat** |
+| `2` | `PA0` | `PB10` | **Up** | `14` | `PA3` | `PB10` | **Left** |
+| `3` | `PA0` | `PB11` | **Start / Play** | `15` | `PA3` | `PB11` | **Forward** |
+| `4` | `PA1` | `PB0` | **B** | `16` | `PA4` | `PB0` | **16 Level** |
+| `5` | `PA1` | `PB1` | **OK** | `17` | `PA4` | `PB1` | **Step** |
+| `6` | `PA1` | `PB10` | **Right** | `18` | `PA4` | `PB10` | **Down** |
+| `7` | `PA1` | `PB11` | **Record** | `19` | `PA4` | `PB11` | **Rewind** |
+| `8` | `PA2` | `PB0` | **C** | `20` | `PA5` | `PB0` | **Full Level** |
+| `9` | `PA2` | `PB1` | **Wireless** | `21` | `PA5` | `PB1` | **Play/Stop** |
+| `10` | `PA2` | `PB10` | **Shift** | `22` | `PA5` | `PB10` | **Knob Bank** |
+| `11` | `PA2` | `PB11` | **Cycle Active** | `23` | `PA5` | `PB11` | *(unused)* |
 
 ### 5 Quadrature Rotary Encoders (10 Direct Inputs)
 All configured as `IN_FLOAT` with external RC debounce networks:
@@ -131,4 +182,5 @@ Exposed pins for `U11` (`CH552E` — WCH factory ISP header):
 - [x] Read-Out Protection (RDP) status on `U6` (`N32G452RBL7`): **Unlocked (RDP Level 0)** — verified via SWD (`CPUID=0x410FC241`, `FLASH_OB=0x03FFFFFC`, `RDPRT1=0`, `RDPRT2=0`, `FLASH_WRP=0xFFFFFFFF`, Option Bytes `A5 5A FF ...`). Full 128 KB stock flash backup dumped and double-verified locally (gitignored in `backups/`).
 - [x] Exact role of `U11` (`CH552E`) vs. `U6` USB peripheral: **`U6` handles host USB-MIDI directly (`PA11`/`PA12`); `U11` is a 5V `UART5`-to-WS2812 RGB LED co-processor.**
 - [x] Full GPIO pinout mapping for `U6` (all 51 I/O pins mapped: USB, OLED `SPI3`, `74HC595` `SPI2`, `ADC2` + `74HC4052` muxes, 6×4 button matrix, 5 encoders, TRS MIDI `UART4`, BLE `USART1` + `PA15`, RGB `UART5`).
-- [ ] Physical label-to-index lookup tables (exact button matrix `(col, row)` → silkscreen label, encoder `0..4` → physical knob, `U11` LED `0..24` → physical pad/button RGB index, and `U7` bit `0..7` → button LED label) — can be mapped interactively during Milestone 3 bring-up.
+- [x] Physical label-to-index lookup tables for all **25 RGB LEDs** (`0..24`, **GRB** byte order), all **9 single-color button LEDs** (`U7` bits `0..7` + `PC13`), and all **23 matrix buttons** (`PA0..5 × PB0/1/10/11`).
+- [ ] Physical encoder `0..4` → top-row knob / nav encoder label mapping (to be confirmed during Milestone 4 encoder bring-up).

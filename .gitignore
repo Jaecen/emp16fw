@@ -4,9 +4,11 @@ Thumbs.db
 
 # Firmware backups & build artifacts (never commit stock firmware dumps)
 backups/
+firmware/build/
 *.bin
 *.hex
 *.elf
+*.map
 
 # Local CMSIS pack overrides (if manually downloaded)
 packs/*.pack
