@@ -5,6 +5,7 @@
 #include "encoders.h"
 #include "led_buttons.h"
 #include "led_rgb.h"
+#include "midi_ble.h"
 #include "midi_trs.h"
 #include "oled.h"
 #include "usb_midi.h"
@@ -13,7 +14,7 @@
 #include <string.h>
 
 #define EMP16_FW_MAJOR 0U
-#define EMP16_FW_MINOR 4U
+#define EMP16_FW_MINOR 5U
 
 /* Confirmed 6x4 button matrix indices (23 physical buttons) */
 enum {
@@ -86,6 +87,17 @@ static void send_midi3(uint8_t status, uint8_t d1, uint8_t d2)
     if (g_cfg.trs_midi_mirror) {
         midi_trs_send_msg3(status, d1, d2);
     }
+    if (g_cfg.ble_enabled) {
+        midi_ble_send_msg3(status, d1, d2);
+    }
+}
+
+static void send_sysex_all(const uint8_t *data, uint16_t len)
+{
+    usb_midi_send_sysex(data, len);
+    if (g_cfg.ble_enabled) {
+        midi_ble_send_sysex(data, len);
+    }
 }
 
 static void rgb_set_cached(uint8_t idx, uint8_t color)
@@ -131,12 +143,13 @@ static void render_oled(void)
 {
     oled_clear();
 
-    /* Header bar (page 0) */
+    /* Header bar (page 0): e.g. "EMP16 A BT FL EXT" */
     char hdr[22];
     static const char bank_ch[4] = { 'A', 'B', 'C', 'D' };
-    snprintf(hdr, sizeof(hdr), "EMP16 B:%c %s%s",
+    snprintf(hdr, sizeof(hdr), "EMP16 %c %s %s %s",
              bank_ch[g_cfg.active_bank & 3U],
-             g_cfg.pad_dyn.full_level ? "FL " : "   ",
+             g_cfg.ble_enabled ? "BT" : "--",
+             g_cfg.pad_dyn.full_level ? "FL" : "--",
              g_cfg.external_leds ? "EXT" : "LOC");
     oled_text(0, 0, hdr);
 
@@ -279,6 +292,13 @@ static void handle_button_event(uint8_t btn, bool down)
             refresh_local_leds();
             s_oled_dirty = true;
             break;
+        case BTN_WIRELESS:
+            g_cfg.ble_enabled = g_cfg.ble_enabled ? 0U : 1U;
+            midi_ble_set_enabled(g_cfg.ble_enabled != 0U);
+            snprintf(s_last_line1, sizeof(s_last_line1), "BLE MIDI");
+            snprintf(s_last_line2, sizeof(s_last_line2), "%s", g_cfg.ble_enabled ? "ON (31250)" : "OFF");
+            s_oled_dirty = true;
+            break;
         case BTN_MENU:
             g_cfg.external_leds = g_cfg.external_leds ? 0U : 1U;
             snprintf(s_last_line1, sizeof(s_last_line1), "LED MODE");
@@ -334,7 +354,7 @@ static bool    s_sysex_active = false;
 static void send_sysex_ack(uint8_t cmd, uint8_t status)
 {
     uint8_t resp[9] = { 0xF0, 0x7D, 'E', 'M', 'P', 0x16, cmd, status & 0x7FU, 0xF7 };
-    usb_midi_send_sysex(resp, sizeof(resp));
+    send_sysex_all(resp, sizeof(resp));
 }
 
 static void handle_sysex_complete(const uint8_t *buf, uint8_t len)
@@ -355,13 +375,13 @@ static void handle_sysex_complete(const uint8_t *buf, uint8_t len)
     switch (cmd) {
     case 0x01U: /* PING / VERSION */
     {
-        uint8_t resp[12] = {
+        uint8_t resp[13] = {
             0xF0, 0x7D, 'E', 'M', 'P', 0x16, 0x01,
             EMP16_FW_MAJOR, EMP16_FW_MINOR,
-            g_cfg.active_bank, g_cfg.external_leds,
+            g_cfg.active_bank, g_cfg.external_leds, g_cfg.ble_enabled,
             0xF7
         };
-        usb_midi_send_sysex(resp, sizeof(resp));
+        send_sysex_all(resp, sizeof(resp));
         break;
     }
 
@@ -405,6 +425,17 @@ static void handle_sysex_complete(const uint8_t *buf, uint8_t len)
             if (!g_cfg.external_leds) {
                 refresh_local_leds();
             }
+            s_oled_dirty = true;
+            send_sysex_ack(cmd, 0);
+        }
+        break;
+
+    case 0x14U: /* SET_BLE_ENABLED: [0=off, 1=on] */
+        if (plen >= 1U) {
+            g_cfg.ble_enabled = p[0] ? 1U : 0U;
+            midi_ble_set_enabled(g_cfg.ble_enabled != 0U);
+            snprintf(s_last_line1, sizeof(s_last_line1), "BLE MIDI");
+            snprintf(s_last_line2, sizeof(s_last_line2), "%s", g_cfg.ble_enabled ? "ON (SYSEX)" : "OFF (SYSEX)");
             s_oled_dirty = true;
             send_sysex_ack(cmd, 0);
         }
@@ -474,6 +505,7 @@ static void handle_sysex_complete(const uint8_t *buf, uint8_t len)
 
     case 0x31U: /* RESET_CONFIG */
         config_set_defaults();
+        midi_ble_set_enabled(g_cfg.ble_enabled != 0U);
         led_rgb_upload_palette(g_cfg.palette);
         refresh_local_leds();
         snprintf(s_last_line1, sizeof(s_last_line1), "CONFIG RESET");
@@ -573,12 +605,8 @@ int main(void)
 
     SysTick_Config(EMP16_SYSCLK_HZ / 1000UL);
 
-    /* Keep BLE module U1 powered OFF (PA15 HIGH, active-low enable) */
-    RCC->APB2PCLKEN |= RCC_APB2PCLKEN_IOPAEN;
-    gpio_config_pin(GPIOA, 15, GPIO_CFG_OUT_PP_10M);
-    GPIOA->PBSC = (1UL << 15);
-
     config_load();
+    midi_ble_init(g_cfg.ble_enabled != 0U);
     led_buttons_init();
     buttons_init();
     encoders_init();
@@ -599,9 +627,12 @@ int main(void)
     uint32_t prev_raw    = 0;
 
     while (1) {
-        /* 1. Process incoming USB-MIDI packets immediately */
+        /* 1. Process incoming USB-MIDI and BLE-MIDI packets immediately */
         uint8_t pkt[4];
         while (usb_midi_read_packet(pkt)) {
+            handle_midi_packet(pkt);
+        }
+        while (midi_ble_read_packet(pkt)) {
             handle_midi_packet(pkt);
         }
 

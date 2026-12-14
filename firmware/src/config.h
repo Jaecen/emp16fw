@@ -52,7 +52,7 @@ typedef struct {
     uint8_t        active_bank;      /* 0..3 (A..D) */
     uint8_t        external_leds;    /* 0 = local feedback, 1 = host-owned external LEDs */
     uint8_t        trs_midi_mirror;  /* 1 = mirror outgoing MIDI to TRS UART4 */
-    uint8_t        reserved;
+    uint8_t        ble_enabled;      /* 1 = U1 BLE MIDI module powered ON (PA15 LOW) */
     pad_cfg_t      pads[EMP16_NUM_BANKS][EMP16_NUM_PADS];
     fader_cfg_t    faders[EMP16_NUM_FADERS];
     enc_cfg_t      encoders[EMP16_NUM_ENCODERS];

@@ -10,6 +10,7 @@ Reference for controlling the Avatar EMP16's RGB LEDs, single-color button LEDs,
 - **23 Matrix Buttons:** MIDI Channel 1, `CC 100–122` (`127` press / `0` release). Local shortcuts:
   - `A / B / C / D` — Switch pad bank (`0–3`)
   - `Full Level` — Toggle fixed velocity `127`
+  - `Wireless` — Toggle BLE MIDI (`U1` on `USART1` @ `31,250` baud, power-gated via `PA15`)
   - `Menu` — Toggle External LED mode (`LOC` vs `EXT`)
   - `OK` — Save current configuration to persistent Flash (`0x0801E000`)
   - Hold `Shift + Menu` for 2 seconds — Reboot into USB DFU 1.1 bootloader
@@ -40,11 +41,12 @@ F0 7D 45 4D 50 16 <CMD> [PAYLOAD...] F7
 
 | Cmd | Name | Payload (7-bit bytes) | Description / Reply |
 | :---: | :--- | :--- | :--- |
-| `0x01` | `PING` | *(none)* | Replies `... 01 <major> <minor> <bank> <ext_led> F7` |
+| `0x01` | `PING` | *(none)* | Replies `... 01 <major> <minor> <bank> <ext_led> <ble_en> F7` |
 | `0x10` | `SET_PALETTE` | `<idx 0..63> <r 0..63> <g 0..63> <b 0..63>` | Updates a 6-bit RGB palette entry and uploads to `U11` |
 | `0x11` | `SET_RGB_LEDS` | `<start 0..24> <c0> [c1 ...]` | Sets 1 to 25 consecutive RGB LEDs in one message |
 | `0x12` | `SET_BTN_LEDS` | `<low7> <high2>` | Sets all 9 single-color button LEDs (`U7` + `PC13`) |
 | `0x13` | `SET_LED_MODE` | `<0=local \| 1=external>` | In External mode (`1`), local pad hits won't overwrite host LEDs |
+| `0x14` | `SET_BLE_ENABLED` | `<0=off \| 1=on>` | Powers `U1` BLE module ON/OFF (`PA15`) and enables bidirectional BLE MIDI |
 | `0x20` | `CONFIG_PAD` | `<bank> <pad> <ch> <num> <idle_c> <hit_c> <mode>` | Configures pad (`mode`: `0`=Note, `1`=Mom CC, `2`=Toggle CC) |
 | `0x21` | `CONFIG_FADER` | `<fader 0..3> <ch> <cc> <min> <max>` | Configures fader MIDI CC and scaling range |
 | `0x22` | `CONFIG_ENC` | `<enc 0..4> <ch> <cc> <mode>` | Configures encoder (`mode`: `0`=Abs, `1`=Rel 2's, `2`=Rel 64) |

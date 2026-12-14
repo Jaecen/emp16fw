@@ -18,6 +18,7 @@ C_SRCS := \
 	src/encoders.c \
 	src/led_buttons.c \
 	src/led_rgb.c \
+	src/midi_ble.c \
 	src/midi_trs.c \
 	src/oled.c \
 	src/usb_midi.c \

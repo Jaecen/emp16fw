@@ -165,7 +165,8 @@ def main() -> int:
                 full = b"".join(replies)
                 print(f"RX: {full.hex(' ')}")
                 if args.cmd == "ping" and len(full) >= 12 and full[6] == 0x01:
-                    print(f"  -> EMP16 OpenFW v{full[7]}.{full[8]} | Bank={chr(ord('A') + full[9])} | ExtLED={full[10]}")
+                    ble_str = f" | BLE={full[11]}" if len(full) >= 13 else ""
+                    print(f"  -> EMP16 OpenFW v{full[7]}.{full[8]} | Bank={chr(ord('A') + full[9])} | ExtLED={full[10]}{ble_str}")
         return 0
 
     if args.cmd == "monitor":

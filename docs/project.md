@@ -99,5 +99,5 @@ Build open, custom firmware for the Avatar EMP16 that allows direct, flexible co
    - [x] Velocity-sensitive 16-pad scanning (`ADC2` + `DMA1 CH8` + `PB8/PB9` @ `1 kHz`, baseline auto-calibration, peak-hold window, 4 velocity curves, retrigger mask, 4 banks `A/B/C/D`, `Full Level`).
    - [x] 4 smoothed analog faders (`EMA` + hysteresis + mechanical end-stop calibration `0..127`) and 5 quadrature rotary encoders (`Knob 1–4` + `Nav`, ordered to match physical layout).
    - [x] MIDI/SysEx protocol (`docs/protocol.md`) for live pad/button LED control, custom RGB palette editing, and control-surface configuration persisted to CRC-32 Flash (`0x0801E000`, verified surviving USB DFU updates).
-   - [x] 128×64 SSD1306 OLED live status UI (`SPI3`, MPC bottom-to-top 4×4 pad grid) and TRS MIDI Out mirror (`UART4`).
-   - [ ] Optional follow-up: fine-tune pad velocity curve/threshold feel in a DAW, plus optional BLE MIDI (`USART1` + `PA15`).
+   - [x] 128×64 SSD1306 OLED live status UI (`SPI3`, MPC bottom-to-top 4×4 pad grid), TRS MIDI Out mirror (`UART4`), and bidirectional **BLE MIDI** (`U1` on `USART1` @ `31,250` baud, toggled via `Wireless` button or SysEx `0x14`).
+   - [ ] Optional follow-up: fine-tune pad velocity curve/threshold feel in a DAW.
