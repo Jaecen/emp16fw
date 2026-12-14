@@ -1,0 +1,12 @@
+# pyOCD project configuration for Avatar EMP16 (U6: Nations N32G452RBL7)
+# Requires NSING.N32G45x_DFP (pre-installed in the Docker image).
+
+target_override: n32g452rbl7
+
+# Conservative 1 MHz SWD clock for flying leads on the unpopulated J8 header.
+frequency: 1000000
+
+# J8 exposes only GND, SWDIO, SWCLK, +3.3V (no NRST pin).
+# Attach without resetting/halting by default, and use software system reset when needed.
+connect_mode: attach
+reset_type: sysresetreq

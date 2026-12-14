@@ -1,0 +1,27 @@
+services:
+  pyocd:
+    build:
+      context: ./tools/pyocd
+      dockerfile: Dockerfile
+    image: emp16fw-pyocd:local
+    privileged: true
+    stdin_open: true
+    tty: true
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - /dev/bus/usb:/dev/bus/usb
+    ports:
+      - "3333:3333"
+      - "4444:4444"
+
+  shell:
+    image: emp16fw-pyocd:local
+    privileged: true
+    stdin_open: true
+    tty: true
+    working_dir: /workspace
+    entrypoint: ["/bin/bash"]
+    volumes:
+      - .:/workspace
+      - /dev/bus/usb:/dev/bus/usb

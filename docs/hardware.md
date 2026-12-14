@@ -1,60 +1,134 @@
 # Avatar EMP16 Hardware Reference
 
-Hardware findings from visual inspection of the internal PCBs. Reference photos are stored in `docs/media/`.
+Hardware findings verified from PCB teardown photos (`docs/media/`), host USB descriptor inspection, live read-only `U6` peripheral register snapshots over SWD (`tools/pyocd/dump_peripherals.py`), and stock firmware analysis.
 
 ## Board Architecture
 
-The controller is split across two PCBs connected by a wide FFC ribbon cable:
+The controller is split across two PCBs connected by a wide FFC ribbon cable (`J6` mainboard ↔ `J1` padboard):
 
-- **Mainboard:** `EMP_16_MAINBOARD_V1.01` — houses the main MCU, OLED flex connector, Bluetooth module, analog mux for knobs/faders, LED shift register, and secondary USB/helper MCU.
-- **Padboard:** `EMP_16_PADBOARD_V1.02` — houses the 16 velocity-sensitive pads, addressable RGB LEDs, pad analog multiplexers, and TRS MIDI I/O circuitry.
+- **Mainboard:** `EMP_16_MAINBOARD_V1.01` — houses `U6` (`N32G452RBL7`), `U11` (`CH552E` RGB LED co-processor), `U7` (`74HC595`), `U4` (`74HC4052`), `U1` (BLE module), 5 rotary encoders, 4 faders, OLED flex connector (`J10`), and `+5V_RGB` boost converter (`U9`/`L1`).
+- **Padboard:** `EMP_16_PADBOARD_V1.02` — houses the 16 velocity-sensitive pads, addressable RGB LEDs, `U3`/`U5` (`74HC4052` pad muxes), TRS MIDI I/O (`U8`/`U12`), USB-B port, power switch, and AA battery connector.
 
 ## Key Integrated Circuits
 
 | Designator | Board | Part / Marking | Function |
 | :--- | :--- | :--- | :--- |
-| `U6` | Mainboard | **Nations N32G452RBL7** (LQFP-64) | Main MCU: 144 MHz ARM Cortex-M4F, 128 KB Flash, 144 KB SRAM, USB 2.0 FS, dual 12-bit ADCs. STM32-like peripheral architecture with public Nations SDK and CMSIS Device Family Pack. |
-| `U11` | Mainboard | **WCH CH552E** (MSOP-10, `552E`) | Secondary 8-bit USB MCU. Role TBD (likely USB-MIDI bridge, USB/power helper, or slave controller). |
-| `U7` | Mainboard | **74HC595** (`U74HC595AG`) | 8-bit shift register with 220 Ω resistors driving single-color button indicator LEDs. |
-| `U4` | Mainboard | **74HC4052** (`U74HC4052G`) | Dual 4-channel analog multiplexer (8 channels total — likely 4 knobs + 4 faders). |
-| `U1` | Mainboard | Unmarked BLE module | Standalone Bluetooth module with PCB antenna; communicates with MCU over UART (`TX`/`RX` pads exposed). |
-| `U3`, `U5` | Padboard | **74HC4052** (`U74HC4052G`) | Two dual 4-channel analog multiplexers (16 channels total) reading conductive-rubber force-sensitive pads through RC filters into the MCU's ADC. |
-| `U8` | Padboard | **H11L1** | Optocoupler for TRS MIDI In (`J11`/`J12`). |
-| `U12` | Padboard | **74HC04** (`U74HC04G`) | Hex inverter for TRS MIDI Out. |
+| `U6` | Mainboard | **Nations N32G452RBL7** (LQFP-64) | Main MCU: 144 MHz ARM Cortex-M4F (8 MHz HSE `Y1` × 18 PLL), 128 KB Flash (`0x08000000`, `0x20000`), 80 KB SRAM (`0x20000000`, `0x14000`), direct USB 2.0 FS device (`PA11`/`PA12`), dual 12-bit ADCs. Arm CMSIS pack: `NSING.N32G45x_DFP`. |
+| `U11` | Mainboard | **WCH CH552E** (MSOP-10, `552E`) | **5V serial-to-WS2812 RGB LED co-processor.** Connected to `U6` via `UART5` (`150,000 baud`) through `R56` (`P1.6/RXD1`) and `R57` (`P1.7/TXD1`), driving the 5V `RGB_DIN` chain. Its USB pins (`P3.6`/`P3.7`) go only to `J5` for factory ISP flashing. |
+| `U7` | Mainboard | **74HC595** (`U74HC595AG`) | 8-bit shift register with 220 Ω resistors driving 8 single-color button status LEDs (active-low) via remapped `SPI2`. |
+| `U4` | Mainboard | **74HC4052** (`U74HC4052G`) | Dual 4-channel analog multiplexer on mainboard: 4 faders (`PC3`) + auxiliary/power sense (`PC2`). |
+| `U1` | Mainboard | Unmarked BLE module | Standalone Bluetooth MIDI module with PCB antenna; communicates with `U6` over `USART1` (`31,250 baud`), power-gated by `PA15` (active-low via `Q3`/`Q4`). |
+| `U3`, `U5` | Padboard | **74HC4052** (`U74HC4052G`) | Two dual 4-channel analog multiplexers (16 channels total) reading conductive-rubber force-sensitive pads through RC filters into `U6` `ADC2` (`PC0`, `PC1`, `PC4`, `PC5`). |
+| `U8` | Padboard | **H11L1** | Optocoupler for TRS MIDI In (`J11`/`J12`) → `UART4_RX`. |
+| `U12` | Padboard | **74HC04** (`U74HC04G`) | Hex inverter buffering TRS MIDI Out ← `UART4_TX`. |
 
-## LEDs & Display
+## Confirmed USB Topology
 
-- **Pad RGB LEDs (`RGB1`–`RGB26`, `RGB30`):** 4-pin daisy-chained addressable RGB LEDs (WS2812/SK6812-style: `VDD`, `GND`, `DIN`, `DOUT`) with decoupling capacitors on the back of the padboard. Controllable from a single MCU data pin.
-- **Button Status LEDs:** Single-color LEDs driven via `U7` (74HC595).
-- **OLED Display:** Connected to the mainboard via FPC ribbon cable. Exact controller IC TBD (likely I2C or SPI, e.g., SSD1306).
+**`U6` (`N32G452RBL7`) connects directly to the host USB port** (no USB bridge on `U11`).
+- **Pins:** `PA11` (`USB_DM`), `PA12` (`USB_DP`), `EXTI18` USB wakeup, `APB1 USBEN = 1`, `USBPRES = ÷3` (`48 MHz` from `144 MHz` PLL).
+- **Stock USB Descriptors:**
+  - Vendor: `HXW Technology Co., Ltd.` (`VID = 0x35BA`)
+  - Product: `MIDI PAD 16` (`PID = 0x1202`, `bcdDevice = 0x0100`, USB 2.0 Full Speed, 200 mA)
+  - Class: Standard USB Audio / MIDIStreaming (`bInterfaceClass = 0x01`, `bInterfaceSubClass = 0x03`)
+  - Endpoints: `EP0` Control, `EP1` Bulk IN, `EP2` Bulk OUT.
+
+## Clock Configuration (Stock Firmware)
+
+- **HSE Crystal (`Y1`):** `8.000 MHz` on `PD0`/`PD1`
+- **PLL:** `HSE × 18` = **`144 MHz`** SYSCLK / HCLK
+- **APB2 (`PCLK2`):** `÷2` = **`72 MHz`** (`USART1`)
+- **APB1 (`PCLK1`):** `÷4` = **`36 MHz`** (`UART4`, `UART5`, `SPI2`, `SPI3`; `TIM2`/`TIM3` clock = `72 MHz`)
+- **USB Clock:** `÷3` = **`48 MHz`**
+
+## Confirmed `U6` (`N32G452RBL7`) Pinout
+
+### USB & Debug
+| Pin | Mode | Peripheral / Function |
+| :--- | :--- | :--- |
+| `PA11` | `ANALOG` | `USB_DM` (Host USB D-) |
+| `PA12` | `ANALOG` | `USB_DP` (Host USB D+) |
+| `PA13` | `IN_PU` | `SWDIO` (`J8` pin `DIO`) |
+| `PA14` | `IN_PD` | `SWCLK` (`J8` pin `CLK`) |
+| `PD0`, `PD1` | `ANALOG` | `8.000 MHz` HSE crystal (`Y1`) |
+
+### OLED Display (`J10` — 128×64 `SSD1306`, 4-Wire `SPI3`)
+Init sequence confirms an **SSD1306** controller (`0xAE`, `0xD5 0x80`, `0xA8 0x3F`, `0xD3 0x00`, `0x40`, `0x8D 0x14` internal charge pump, `0x20 0x02` page mode, `0xC8`, `0xA1`, `0xDA 0x12`, `0x81 0xCF`, `0xD9 0xF1`, `0xDB 0x40`, `0xAF`).
+
+| Pin | Mode | Function |
+| :--- | :--- | :--- |
+| `PB3` | `AF_PP` | `SPI3_SCK` (8-bit, CPOL=1, CPHA=1) |
+| `PB5` | `AF_PP` | `SPI3_MOSI` |
+| `PB4` | `OUT_PP` | `OLED_RES` (active-low reset) |
+| `PB6` | `OUT_PP` | `OLED_CS` (active-low chip select) |
+| `PB7` | `OUT_PP` | `OLED_DC` (`0` = command, `1` = data) |
+
+### Button Status LEDs (`U7` `74HC595` via Remapped `SPI2` + `PC13`)
+Requires `AFIO_RMP_CFG3.SPI2_RMP = 1`.
+
+| Pin | Mode | Function |
+| :--- | :--- | :--- |
+| `PC7` | `AF_PP` | `SPI2_SCK` → `U7` `SRCLK` (pin 11) |
+| `PC9` | `AF_PP` | `SPI2_MOSI` → `U7` `SER` (pin 14, 16-bit frame, active-low bits 0..7) |
+| `PC6` | `OUT_PP` | `U7` `RCLK` latch (pin 12, pulsed low → high → low) |
+| `PC13` | `OUT_PP` | 9th single-color button LED (direct GPIO, active-high) |
+
+### UARTs: TRS MIDI, BLE MIDI, and `U11` RGB Co-Processor
+| Peripheral | TX Pin | RX Pin | Baud (8N1) | Target / Function |
+| :--- | :--- | :--- | :--- | :--- |
+| `USART1` | `PA9` (`AF_PP`) | `PA10` (`IN_FLOAT`) | `31,250` | BLE module (`U1`); power-gated by `PA15` (`OUT_PP`, active-low = ON) |
+| `UART4` | `PC10` (`AF_PP`) | `PC11` (`IN_FLOAT`) | `31,250` | TRS MIDI In/Out (`U8` H11L1 / `U12` 74HC04; test points `UART4_TX`/`UART4_RX`) |
+| `UART5` | `PC12` (`AF_PP`) | `PD2` (`IN_FLOAT`) | `150,000` | `U11` (`CH552E`) RGB LED co-processor (`PC12` → `R56` → `P1.6/RXD1`, `PD2` ← `R57` ← `P1.7/TXD1`) |
+
+#### `U11` (`CH552E`) `UART5` RGB Protocol (Initial Findings)
+- **Baud:** `150,000` 8N1 (`BRCF = 0x00F0` at `36 MHz` PCLK1).
+- **Load 64-color palette:** `FF A5 A1 00` followed by `192` bytes (`64 × 3` RGB bytes, 6-bit values `0..63`).
+- **Commit / Enable:** `FF A5 A2 00`.
+- **Single-LED / Mode commands:** 2-byte LED updates (`0x40 + led_idx`, `color_idx` for indices `0..24`), plus mode/brightness command bytes (`0x80`–`0x84`). *(Exact physical LED index order to be verified interactively in Milestone 3.)*
+
+### Analog Pads & Faders (`ADC2` + `DMA1 CH8` + 3× `74HC4052`)
+- **Shared Mux Select Lines:** `PB8` (`OUT_PP`), `PB9` (`OUT_PP`)
+- **ADC2 Regular Scan Sequence (6 channels → `DMA1 CH8` circular buffer):**
+  `[CH5 (PC4), CH12 (PC5), CH6 (PC0), CH7 (PC1), CH8 (PC2), CH9 (PC3)]`
+
+| Mux State | `PB8` | `PB9` | `PC4` (`CH5`) | `PC5` (`CH12`) | `PC0` (`CH6`) | `PC1` (`CH7`) | `PC2` (`CH8`) | `PC3` (`CH9`) |
+| :---: | :---: | :---: | :--- | :--- | :--- | :--- | :--- | :--- |
+| **0** | `0` | `0` | Pad 7 | Pad 4 | Pad 15 | Pad 12 | Power / Aux | Fader 4 |
+| **1** | `0` | `1` | Pad 6 | Pad 1 | Pad 14 | Pad 9 | Aux | Fader 1 |
+| **2** | `1` | `0` | Pad 5 | Pad 3 | Pad 13 | Pad 11 | Aux | Fader 3 |
+| **3** | `1` | `1` | Pad 8 | Pad 2 | Pad 16 | Pad 10 | Aux | Fader 2 |
+
+### 6×4 Button Matrix (24 Buttons)
+- **Columns (Outputs, scanned active-low one at a time):** `PA0`, `PA1`, `PA2`, `PA3`, `PA4`, `PA5` (`OUT_PP`)
+- **Rows (Inputs, active-low):** `PB0`, `PB1`, `PB10`, `PB11` (`IN_FLOAT` with external pull-ups)
+
+### 5 Quadrature Rotary Encoders (10 Direct Inputs)
+All configured as `IN_FLOAT` with external RC debounce networks:
+- **Encoder 0:** `PC14`, `PC15`
+- **Encoder 1:** `PA8`, `PC8`
+- **Encoder 2:** `PB15`, `PB14`
+- **Encoder 3:** `PB13`, `PB12`
+- **Encoder 4:** `PA6`, `PA7`
+
+*(Unused/boot pin: `PB2` = `BOOT1`, configured `IN_PD`.)*
 
 ## Debug & Programming Headers
 
 ### `J8` — Main MCU SWD Header (Mainboard, unpopulated)
 Standard 4-pin SWD header for `U6` (`N32G452RBL7`):
 - `GND`
-- `DIO` (SWDIO)
-- `CLK` (SWCLK)
-- `+3.3V`
+- `DIO` (`PA13` / SWDIO)
+- `CLK` (`PA14` / SWCLK)
+- `+3.3V` *(leave disconnected when EMP16 is USB-powered)*
 
 ### `J5` — Secondary MCU Header (Mainboard, unpopulated)
-Exposed pins for `U11` (`CH552E`):
-- SPI: `SCS_P1.4`, `MISO`, `SCK`
-- Control/Power: `RST`, `G` (GND), `+5V`
-- USB: `P3.6`, `P3.7`
+Exposed pins for `U11` (`CH552E` — WCH factory ISP header):
+- `SCS_P1.4`, `MISO` (`P1.6/RXD1` via `R56`), `SCK` (`P1.7/TXD1` via `R57`)
+- `RST`, `G` (GND), `+5V`
+- `P3.6` (USB D+), `P3.7` (USB D-)
 
-### Other Test Points
-- `UART4_TX`, `UART4_RX` near `U7` on the mainboard.
-- `TX`, `RX`, `V`, `S`, `G` near Bluetooth module `U1`.
+## Status / Remaining Details
 
-## Unknowns / To Trace
-
-- [ ] Read-Out Protection (RDP) status on `U6` (`N32G452RBL7`).
-- [ ] Exact role of `U11` (`CH552E`) vs. `U6` USB peripheral (which chip enumerates to the host PC).
-- [ ] Full GPIO pinout mapping from `U6` to:
-  - `U3` / `U5` / `U4` mux select lines and ADC channels
-  - Addressable RGB LED data pin
-  - `U7` (74HC595) clock/latch/data pins
-  - OLED display bus (I2C/SPI) and pins
-  - TRS MIDI UART pins and BLE UART pins
-  - Button matrix / direct GPIO buttons
+- [x] Read-Out Protection (RDP) status on `U6` (`N32G452RBL7`): **Unlocked (RDP Level 0)** — verified via SWD (`CPUID=0x410FC241`, `FLASH_OB=0x03FFFFFC`, `RDPRT1=0`, `RDPRT2=0`, `FLASH_WRP=0xFFFFFFFF`, Option Bytes `A5 5A FF ...`). Full 128 KB stock flash backup dumped and double-verified locally (gitignored in `backups/`).
+- [x] Exact role of `U11` (`CH552E`) vs. `U6` USB peripheral: **`U6` handles host USB-MIDI directly (`PA11`/`PA12`); `U11` is a 5V `UART5`-to-WS2812 RGB LED co-processor.**
+- [x] Full GPIO pinout mapping for `U6` (all 51 I/O pins mapped: USB, OLED `SPI3`, `74HC595` `SPI2`, `ADC2` + `74HC4052` muxes, 6×4 button matrix, 5 encoders, TRS MIDI `UART4`, BLE `USART1` + `PA15`, RGB `UART5`).
+- [ ] Physical label-to-index lookup tables (exact button matrix `(col, row)` → silkscreen label, encoder `0..4` → physical knob, `U11` LED `0..24` → physical pad/button RGB index, and `U7` bit `0..7` → button LED label) — can be mapped interactively during Milestone 3 bring-up.

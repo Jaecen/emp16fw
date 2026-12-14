@@ -1,0 +1,17 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Firmware backups & build artifacts (never commit stock firmware dumps)
+backups/
+*.bin
+*.hex
+*.elf
+
+# Local CMSIS pack overrides (if manually downloaded)
+packs/*.pack
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/

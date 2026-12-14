@@ -13,23 +13,53 @@ Build open, custom firmware for the Avatar EMP16 that allows direct, flexible co
   - `GND` → `GND`
   - Leave `+3.3V` disconnected; power the EMP16 via its own USB port.
 
-## Software Tooling (Planned)
+## Software Tooling
 
-- **Flashing & Debugging:** `pyocd` with the Nations `N32G45x` CMSIS Device Family Pack (or OpenOCD).
-  - On Linux, `pyocd` can be containerized with USB passthrough (`--device=/dev/bus/usb`) and host `udev` rules.
-  - On macOS, a local Python environment (e.g., `uv` / `venv`) avoids Docker VM USB passthrough issues.
-- **Firmware Stack (TBD):** C/C++ with Nations N32G45x SDK or bare-metal CMSIS + TinyUSB (pending confirmation of whether `U6` or `U11` handles host USB).
+- **Flashing & Debugging (Dockerized `pyOCD`):**
+  - Defined in `tools/pyocd/Dockerfile`, `docker-compose.yml`, and `pyocd.yaml`.
+  - Pre-installs `pyocd` (`0.47.x`), `libusb`/`libhidapi`, `usbutils`, and the official `NSING.N32G45x_DFP` CMSIS Device Family Pack (target: `n32g452rbl7`).
+  - Uses `connect_mode: attach`, `reset_type: sysresetreq`, and a conservative `1 MHz` SWD clock because `J8` does not expose `NRST`.
+  - **Build once:**
+    ```bash
+    docker compose build pyocd
+    ```
+  - **USB passthrough on macOS (OrbStack):**
+    1. Plug in the RP2040 `debugprobe`.
+    2. Open OrbStack → **Devices** tab → **Attach** the Raspberry Pi Debug Probe (CMSIS-DAP) so it is passed through to OrbStack's Linux VM (`/dev/bus/usb`).
+  - **USB passthrough on Windows (Rancher Desktop + `usbipd-win`):**
+    1. Install `usbipd-win` (`winget install dorssel.usbipd-win`) in an elevated PowerShell.
+    2. Find the probe's `<BUSID>` with `usbipd list`.
+    3. One-time bind (Admin PowerShell): `usbipd bind --busid <BUSID>`.
+    4. Attach to Rancher Desktop's WSL2 distro (re-run after replug/restart):
+       ```powershell
+       usbipd attach --wsl --distribution rancher-desktop --busid <BUSID>
+       ```
+  - **Verify probe visibility inside Docker:**
+    ```bash
+    docker compose run --rm --entrypoint lsusb pyocd
+    docker compose run --rm pyocd list
+    ```
+  - **Milestone 1 read-only RDP check & stock firmware backup:**
+    *(Confirm `+3.3V` on `J8` is left disconnected while the EMP16 is powered via USB!)*
+    ```bash
+    # Inspect CPUID, FLASH_OB (RDPRT1/RDPRT2), FLASH_WRP, option bytes, and reset vectors (read-only)
+    docker compose run --rm --entrypoint python3 pyocd tools/pyocd/inspect_and_backup.py
+
+    # If RDP is unlocked, dump 128 KB flash + option bytes to gitignored backups/
+    docker compose run --rm --entrypoint python3 pyocd tools/pyocd/inspect_and_backup.py --backup
+    ```
+- **Firmware Stack:** C/C++ bare-metal CMSIS (`NSING.N32G45x_DFP` / Nations N32G45x headers) + TinyUSB (or Nations USB FS driver) — confirmed feasible directly on `U6` since `U6` owns host USB (`PA11`/`PA12`).
 
 ## Milestones
 
-1. **Probe & Backup (Current Stage)**
-   - Set up `pyocd` environment and verify SWD connection to `U6` via RP2040 `debugprobe`.
-   - Check Read-Out Protection (RDP) level.
-   - If unlocked, dump a full backup of the stock firmware before modifying flash.
-2. **Hardware & Pinout Mapping**
-   - Determine USB topology (`U6` vs. `U11` CH552E) by checking host USB descriptors and tracing D+/D-.
-   - Trace MCU pins for LEDs, muxes, shift register, buttons, OLED, and MIDI UARTs.
-3. **Minimal Bring-Up Firmware**
+1. **Probe & Backup (Completed)**
+   - [x] Set up Dockerized `pyocd` environment and verified SWD connection to `U6` via RP2040 `debugprobe`.
+   - [x] Checked Read-Out Protection (RDP) level: **Unlocked (RDP Level 0)** (`FLASH_OB = 0x03FFFFFC`, `RDPRT1 = 0`, `RDPRT2 = 0`).
+   - [x] Dumped full 128 KB stock flash + 16-byte option bytes backup locally into `backups/` (gitignored).
+2. **Hardware & Pinout Mapping (Completed)**
+   - [x] Confirmed USB topology: `U6` (`N32G452RBL7`) enumerates directly as USB-MIDI (`0x35BA:0x1202`); `U11` (`CH552E`) is a 5V `UART5` (`150,000 baud`) → WS2812 RGB LED co-processor.
+   - [x] Mapped all 51 `U6` GPIO pins and active peripherals (SSD1306 OLED on `SPI3`, `74HC595` on remapped `SPI2`, 16 pads + 4 faders via `ADC2`/`DMA1` + `PB8`/`PB9`, 6×4 button matrix, 5 rotary encoders, TRS MIDI on `UART4`, BLE on `USART1` + `PA15`).
+3. **Minimal Bring-Up Firmware (Next Stage)**
    - Blink/control a single pad LED and button LED.
    - Enumerate as a USB-MIDI device and send/receive basic messages.
 4. **Full Control Surface & LED Output Firmware**
