@@ -41,3 +41,4 @@ Reverse-engineering notes, tooling, and custom firmware for the **Avatar (HXW) E
 
 - [Hardware Overview](docs/hardware.md)
 - [Project Plan & Milestones](docs/project.md)
+- [MIDI & SysEx Protocol](docs/protocol.md)

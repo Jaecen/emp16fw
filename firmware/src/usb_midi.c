@@ -578,3 +578,32 @@ bool usb_midi_send_msg3(uint8_t status, uint8_t d1, uint8_t d2)
     uint8_t pkt[4] = { cin, status, (uint8_t)(d1 & 0x7FU), (uint8_t)(d2 & 0x7FU) };
     return usb_midi_send_packet(pkt);
 }
+
+bool usb_midi_send_sysex(const uint8_t *data, uint16_t len)
+{
+    if (s_configured == 0U || len < 2U) {
+        return false;
+    }
+    uint16_t pos = 0;
+    while (pos < len) {
+        uint16_t rem = (uint16_t)(len - pos);
+        uint8_t pkt[4] = { 0, 0, 0, 0 };
+        if (rem > 3U) {
+            pkt[0] = 0x04U; /* SysEx start / continue (3 bytes) */
+            pkt[1] = data[pos];
+            pkt[2] = data[pos + 1U];
+            pkt[3] = data[pos + 2U];
+            pos = (uint16_t)(pos + 3U);
+        } else {
+            pkt[0] = (uint8_t)(0x04U + rem); /* 1->0x05, 2->0x06, 3->0x07 */
+            for (uint16_t i = 0; i < rem; i++) {
+                pkt[1U + i] = data[pos + i];
+            }
+            pos = len;
+        }
+        if (!usb_midi_send_packet(pkt)) {
+            return false;
+        }
+    }
+    return true;
+}

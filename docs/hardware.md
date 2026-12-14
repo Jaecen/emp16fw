@@ -152,13 +152,13 @@ Requires `AFIO_RMP_CFG3.SPI2_RMP = 1`.
 | `10` | `PA2` | `PB10` | **Shift** | `22` | `PA5` | `PB10` | **Knob Bank** |
 | `11` | `PA2` | `PB11` | **Cycle Active** | `23` | `PA5` | `PB11` | *(unused)* |
 
-### 5 Quadrature Rotary Encoders (10 Direct Inputs)
-All configured as `IN_FLOAT` with external RC debounce networks:
-- **Encoder 0:** `PC14`, `PC15`
-- **Encoder 1:** `PA8`, `PC8`
-- **Encoder 2:** `PB15`, `PB14`
-- **Encoder 3:** `PB13`, `PB12`
-- **Encoder 4:** `PA6`, `PA7`
+### 5 Quadrature Rotary Encoders (10 Direct Inputs — Confirmed on Hardware)
+All configured as `IN_FLOAT` with external RC debounce networks (ordered left-to-right across the top row, followed by the navigation encoder):
+- **Knob 1 (leftmost):** `PA6`, `PA7`
+- **Knob 2:** `PA8`, `PC8`
+- **Knob 3:** `PB13`, `PB12`
+- **Knob 4 (rightmost):** `PB15`, `PB14`
+- **Nav / Data Encoder:** `PC14`, `PC15`
 
 *(Unused/boot pin: `PB2` = `BOOT1`, configured `IN_PD`.)*
 
@@ -182,5 +182,4 @@ Exposed pins for `U11` (`CH552E` — WCH factory ISP header):
 - [x] Read-Out Protection (RDP) status on `U6` (`N32G452RBL7`): **Unlocked (RDP Level 0)** — verified via SWD (`CPUID=0x410FC241`, `FLASH_OB=0x03FFFFFC`, `RDPRT1=0`, `RDPRT2=0`, `FLASH_WRP=0xFFFFFFFF`, Option Bytes `A5 5A FF ...`). Full 128 KB stock flash backup dumped and double-verified locally (gitignored in `backups/`).
 - [x] Exact role of `U11` (`CH552E`) vs. `U6` USB peripheral: **`U6` handles host USB-MIDI directly (`PA11`/`PA12`); `U11` is a 5V `UART5`-to-WS2812 RGB LED co-processor.**
 - [x] Full GPIO pinout mapping for `U6` (all 51 I/O pins mapped: USB, OLED `SPI3`, `74HC595` `SPI2`, `ADC2` + `74HC4052` muxes, 6×4 button matrix, 5 encoders, TRS MIDI `UART4`, BLE `USART1` + `PA15`, RGB `UART5`).
-- [x] Physical label-to-index lookup tables for all **25 RGB LEDs** (`0..24`, **GRB** byte order), all **9 single-color button LEDs** (`U7` bits `0..7` + `PC13`), and all **23 matrix buttons** (`PA0..5 × PB0/1/10/11`).
-- [ ] Physical encoder `0..4` → top-row knob / nav encoder label mapping (to be confirmed during Milestone 4 encoder bring-up).
+- [x] Physical label-to-index lookup tables for all **25 RGB LEDs** (`0..24`, **GRB** byte order), all **9 single-color button LEDs** (`U7` bits `0..7` + `PC13`), all **23 matrix buttons** (`PA0..5 × PB0/1/10/11`), and all **5 rotary encoders** (`Knob 1–4` + `Nav`).

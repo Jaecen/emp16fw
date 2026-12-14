@@ -13,8 +13,13 @@ CMSIS_DEV   := $(DFP_DIR)/firmware/CMSIS/device
 
 C_SRCS := \
 	src/main.c \
+	src/adc_mux.c \
+	src/config.c \
+	src/encoders.c \
 	src/led_buttons.c \
 	src/led_rgb.c \
+	src/midi_trs.c \
+	src/oled.c \
 	src/usb_midi.c \
 	$(CMSIS_DEV)/system_n32g45x.c
 

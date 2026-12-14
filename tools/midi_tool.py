@@ -106,6 +106,10 @@ def main() -> int:
 
     sub.add_parser("map-buttons", help="Interactively label matrix buttons as you press them")
     sub.add_parser("reboot-dfu", help="Send SysEx command to reboot EMP16 into USB DFU bootloader")
+    sub.add_parser("ping", help="Send EMP16 PING SysEx and print firmware version response")
+
+    p_sx = sub.add_parser("sysex", help="Send custom EMP16 SysEx command bytes (hex, e.g. 13 01)")
+    p_sx.add_argument("hex_bytes", nargs="+", help="Command + payload bytes in hex (without F0 7D E M P 16 ... F7)")
 
     args = parser.parse_args()
 
@@ -113,7 +117,7 @@ def main() -> int:
     client = ctypes.c_uint32()
     cm.MIDIClientCreate(cname, None, None, ctypes.byref(client))
 
-    if args.cmd in ("cc", "note", "reboot-dfu"):
+    if args.cmd in ("cc", "note", "reboot-dfu", "ping", "sysex"):
         dst, dname = find_endpoint(False, args.port)
         outport = ctypes.c_uint32()
         cm.MIDIOutputPortCreate(client, cname, ctypes.byref(outport))
@@ -128,10 +132,40 @@ def main() -> int:
             status = (0x90 if args.vel > 0 else 0x80) | (args.channel & 0xF)
             send_bytes(outport.value, dst, [status, args.note & 0x7F, args.vel & 0x7F])
             print(f"Sent Note {args.note} vel {args.vel} to {dname}")
-        else:
+        elif args.cmd == "reboot-dfu":
             sysex = [0xF0, 0x7D, 0x45, 0x4D, 0x50, 0x16, 0x7F, 0xF7]
             send_bytes(outport.value, dst, sysex)
             print(f"Sent Reboot-to-DFU SysEx ({bytes(sysex).hex(' ')}) to {dname}")
+        else:
+            src, _ = find_endpoint(True, args.port)
+            inport = ctypes.c_uint32()
+            replies: list[bytes] = []
+            READPROC = ctypes.CFUNCTYPE(None, ctypes.POINTER(MIDIPacketList), ctypes.c_void_p, ctypes.c_void_p)
+
+            @READPROC
+            def on_reply(pktlist_ptr, _r1, _r2):
+                pl = pktlist_ptr.contents
+                ptr = ctypes.addressof(pl.packet)
+                for _ in range(pl.numPackets):
+                    pkt = MIDIPacket.from_address(ptr)
+                    replies.append(bytes(pkt.data[: pkt.length]))
+                    ptr += 10 + pkt.length
+
+            cm.MIDIInputPortCreate(client, cname, on_reply, None, ctypes.byref(inport))
+            cm.MIDIPortConnectSource(inport.value, src, None)
+
+            payload = [0x01] if args.cmd == "ping" else [int(x, 16) & 0x7F for x in args.hex_bytes]
+            sysex = [0xF0, 0x7D, 0x45, 0x4D, 0x50, 0x16, *payload, 0xF7]
+            send_bytes(outport.value, dst, sysex)
+            time.sleep(0.25)
+            print(f"TX: {bytes(sysex).hex(' ')}")
+            if not replies:
+                print("RX: (no reply)")
+            else:
+                full = b"".join(replies)
+                print(f"RX: {full.hex(' ')}")
+                if args.cmd == "ping" and len(full) >= 12 and full[6] == 0x01:
+                    print(f"  -> EMP16 OpenFW v{full[7]}.{full[8]} | Bank={chr(ord('A') + full[9])} | ExtLED={full[10]}")
         return 0
 
     if args.cmd == "monitor":
