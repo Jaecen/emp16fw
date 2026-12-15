@@ -77,7 +77,7 @@ static uint8_t  s_enc_abs_val[EMP16_NUM_ENCODERS] = { 64, 64, 64, 64, 64 };
 static uint8_t  s_rgb_cache[EMP16_RGB_LED_COUNT];
 
 static char     s_last_line1[22] = "READY";
-static char     s_last_line2[22] = "USB-MIDI + DFU";
+static char     s_last_line2[22] = "USB+BLE MIDI";
 static bool     s_oled_dirty = true;
 static uint32_t s_last_oled_ms = 0;
 
@@ -158,9 +158,9 @@ static void render_oled(void)
         oled_pixel(x, 10, true);
     }
 
-    /* Left status lines (pages 2 & 4) */
-    oled_text(0, 2, s_last_line1);
-    oled_text(0, 4, s_last_line2);
+    /* Left status lines (pages 2 & 4), clipped to x < 80 so they never touch the pad grid */
+    oled_text_clipped(0, 2, s_last_line1, 80);
+    oled_text_clipped(0, 4, s_last_line2, 80);
 
     /* Bottom fader bar preview (page 6-7, left side x=0..75) */
     for (uint8_t f = 0; f < EMP16_NUM_FADERS; f++) {
@@ -656,7 +656,7 @@ int main(void)
                     if (pev.note_on) {
                         snprintf(s_last_line1, sizeof(s_last_line1), "PAD %02u N:%u",
                                  (unsigned)(pev.pad + 1U), (unsigned)pc->number);
-                        snprintf(s_last_line2, sizeof(s_last_line2), "VEL:%3u PK:%u",
+                        snprintf(s_last_line2, sizeof(s_last_line2), "V:%3u PK:%u",
                                  (unsigned)pev.velocity, (unsigned)pev.raw_peak);
                     }
                 } else if (pc->mode == PAD_MODE_CC_MOM) {

@@ -192,13 +192,16 @@ void oled_rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, bool fill, bool on)
     }
 }
 
-void oled_text(uint8_t x, uint8_t page, const char *str)
+void oled_text_clipped(uint8_t x, uint8_t page, const char *str, uint8_t max_x)
 {
     if (page >= 8U) {
         return;
     }
+    if (max_x > OLED_WIDTH) {
+        max_x = OLED_WIDTH;
+    }
     uint8_t cx = x;
-    while (*str != '\0' && (uint16_t)cx + 5U <= OLED_WIDTH) {
+    while (*str != '\0' && (uint16_t)cx + 5U <= max_x) {
         char ch = *str++;
         if (ch >= 'a' && ch <= 'z') {
             ch = (char)(ch - ('a' - 'A'));
@@ -210,6 +213,11 @@ void oled_text(uint8_t x, uint8_t page, const char *str)
         }
         cx = (uint8_t)(cx + 6U);
     }
+}
+
+void oled_text(uint8_t x, uint8_t page, const char *str)
+{
+    oled_text_clipped(x, page, str, OLED_WIDTH);
 }
 
 void oled_flush(void)

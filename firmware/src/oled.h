@@ -22,6 +22,9 @@ void oled_rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, bool fill, bool on);
 /* Draw ASCII string using 5x7 font at pixel column x, page (0..7). */
 void oled_text(uint8_t x, uint8_t page, const char *str);
 
+/* Draw ASCII string clipped strictly before pixel column max_x. */
+void oled_text_clipped(uint8_t x, uint8_t page, const char *str, uint8_t max_x);
+
 /* Push entire 1024-byte framebuffer to SSD1306 over SPI3. */
 void oled_flush(void);
 
