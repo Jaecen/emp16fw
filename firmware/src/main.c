@@ -14,7 +14,7 @@
 #include <string.h>
 
 #define EMP16_FW_MAJOR 0U
-#define EMP16_FW_MINOR 5U
+#define EMP16_FW_MINOR 6U
 
 /* Confirmed 6x4 button matrix indices (23 physical buttons) */
 enum {
@@ -385,6 +385,118 @@ static void handle_sysex_complete(const uint8_t *buf, uint8_t len)
         break;
     }
 
+    case 0x02U: /* GET_GLOBALS */
+    {
+        uint16_t th  = g_cfg.pad_dyn.threshold;
+        uint16_t mx  = g_cfg.pad_dyn.max_adc;
+        uint8_t resp[20] = {
+            0xF0, 0x7D, 'E', 'M', 'P', 0x16, 0x02,
+            g_cfg.active_bank & 0x03U,
+            g_cfg.external_leds ? 1U : 0U,
+            g_cfg.ble_enabled ? 1U : 0U,
+            g_cfg.trs_midi_mirror ? 1U : 0U,
+            (uint8_t)((th >> 7) & 0x7FU),
+            (uint8_t)(th & 0x7FU),
+            (uint8_t)((mx >> 7) & 0x7FU),
+            (uint8_t)(mx & 0x7FU),
+            g_cfg.pad_dyn.curve & 0x03U,
+            g_cfg.pad_dyn.scan_ms & 0x7FU,
+            g_cfg.pad_dyn.mask_ms & 0x7FU,
+            g_cfg.pad_dyn.full_level ? 1U : 0U,
+            0xF7
+        };
+        send_sysex_all(resp, sizeof(resp));
+        break;
+    }
+
+    case 0x03U: /* GET_PADS: [bank 0..3, start 0..15, count 1..8] */
+        if (plen >= 3U && p[0] < EMP16_NUM_BANKS && p[1] < EMP16_NUM_PADS && p[2] >= 1U && p[2] <= 8U) {
+            uint8_t bank  = p[0];
+            uint8_t start = p[1];
+            uint8_t count = p[2];
+            if ((uint16_t)start + count > EMP16_NUM_PADS) {
+                count = (uint8_t)(EMP16_NUM_PADS - start);
+            }
+            uint8_t resp[52];
+            uint16_t o = 0;
+            resp[o++] = 0xF0; resp[o++] = 0x7D; resp[o++] = 'E'; resp[o++] = 'M'; resp[o++] = 'P'; resp[o++] = 0x16;
+            resp[o++] = 0x03;
+            resp[o++] = bank;
+            resp[o++] = start;
+            resp[o++] = count;
+            for (uint8_t i = 0; i < count; i++) {
+                const pad_cfg_t *pc = &g_cfg.pads[bank][start + i];
+                resp[o++] = pc->channel & 0x0FU;
+                resp[o++] = pc->number & 0x7FU;
+                resp[o++] = pc->idle_color & 0x3FU;
+                resp[o++] = pc->hit_color & 0x3FU;
+                resp[o++] = pc->mode & 0x03U;
+            }
+            resp[o++] = 0xF7;
+            send_sysex_all(resp, o);
+        } else {
+            send_sysex_ack(cmd, 1);
+        }
+        break;
+
+    case 0x04U: /* GET_CONTROLS: returns 4 faders (4x4 B) + 5 encoders (5x3 B) */
+    {
+        uint8_t resp[40];
+        uint16_t o = 0;
+        resp[o++] = 0xF0; resp[o++] = 0x7D; resp[o++] = 'E'; resp[o++] = 'M'; resp[o++] = 'P'; resp[o++] = 0x16;
+        resp[o++] = 0x04;
+        for (uint8_t f = 0; f < EMP16_NUM_FADERS; f++) {
+            resp[o++] = g_cfg.faders[f].channel & 0x0FU;
+            resp[o++] = g_cfg.faders[f].cc & 0x7FU;
+            resp[o++] = g_cfg.faders[f].min_val & 0x7FU;
+            resp[o++] = g_cfg.faders[f].max_val & 0x7FU;
+        }
+        for (uint8_t e = 0; e < EMP16_NUM_ENCODERS; e++) {
+            resp[o++] = g_cfg.encoders[e].channel & 0x0FU;
+            resp[o++] = g_cfg.encoders[e].cc & 0x7FU;
+            resp[o++] = g_cfg.encoders[e].mode & 0x03U;
+        }
+        resp[o++] = 0xF7;
+        send_sysex_all(resp, o);
+        break;
+    }
+
+    case 0x05U: /* GET_PALETTE: [start 0..63, count 1..16] */
+        if (plen >= 2U && p[0] < EMP16_RGB_PALETTE_SIZE && p[1] >= 1U && p[1] <= 16U) {
+            uint8_t start = p[0];
+            uint8_t count = p[1];
+            if ((uint16_t)start + count > EMP16_RGB_PALETTE_SIZE) {
+                count = (uint8_t)(EMP16_RGB_PALETTE_SIZE - start);
+            }
+            uint8_t resp[60];
+            uint16_t o = 0;
+            resp[o++] = 0xF0; resp[o++] = 0x7D; resp[o++] = 'E'; resp[o++] = 'M'; resp[o++] = 'P'; resp[o++] = 0x16;
+            resp[o++] = 0x05;
+            resp[o++] = start;
+            resp[o++] = count;
+            for (uint8_t i = 0; i < count; i++) {
+                resp[o++] = g_cfg.palette[start + i][0] & 0x3FU;
+                resp[o++] = g_cfg.palette[start + i][1] & 0x3FU;
+                resp[o++] = g_cfg.palette[start + i][2] & 0x3FU;
+            }
+            resp[o++] = 0xF7;
+            send_sysex_all(resp, o);
+        } else {
+            send_sysex_ack(cmd, 1);
+        }
+        break;
+
+    case 0x06U: /* SET_BANK: [bank 0..3] */
+        if (plen >= 1U && p[0] < EMP16_NUM_BANKS) {
+            g_cfg.active_bank = p[0];
+            refresh_local_leds();
+            s_oled_dirty = true;
+            send_sysex_ack(cmd, 0);
+        } else {
+            send_sysex_ack(cmd, 1);
+        }
+        break;
+
     case 0x10U: /* SET_PALETTE_ENTRY: [idx, r, g, b] */
         if (plen >= 4U && p[0] < EMP16_RGB_PALETTE_SIZE) {
             uint8_t idx = p[0];
@@ -481,13 +593,19 @@ static void handle_sysex_complete(const uint8_t *buf, uint8_t len)
         }
         break;
 
-    case 0x23U: /* CONFIG_PAD_DYNAMICS: [th_hi7, th_lo7, curve, scan_ms, mask_ms, full_level] */
+    case 0x23U: /* CONFIG_PAD_DYNAMICS: [th_hi7, th_lo7, curve, scan_ms, mask_ms, full_level, (opt: max_hi7, max_lo7)] */
         if (plen >= 6U) {
             g_cfg.pad_dyn.threshold  = (uint16_t)(((uint16_t)(p[0] & 0x7FU) << 7) | (p[1] & 0x7FU));
             g_cfg.pad_dyn.curve      = p[2] & 0x03U;
             g_cfg.pad_dyn.scan_ms    = (p[3] > 0U) ? p[3] : 1U;
             g_cfg.pad_dyn.mask_ms    = p[4];
             g_cfg.pad_dyn.full_level = (p[5] != 0U);
+            if (plen >= 8U) {
+                uint16_t mx = (uint16_t)(((uint16_t)(p[6] & 0x7FU) << 7) | (p[7] & 0x7FU));
+                if (mx > g_cfg.pad_dyn.threshold) {
+                    g_cfg.pad_dyn.max_adc = mx;
+                }
+            }
             refresh_local_leds();
             s_oled_dirty = true;
             send_sysex_ack(cmd, 0);

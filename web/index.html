@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EMP16 OpenFW — Companion Config &amp; LED Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="conn-dot"></span>
+      <h1>EMP16 <span>OpenFW</span></h1>
+      <span class="badge" id="fw-badge">Disconnected</span>
+    </div>
+
+    <div class="toolbar">
+      <select id="port-select" title="Select MIDI Device (USB or Bluetooth)">
+        <option value="">No MIDI device selected</option>
+      </select>
+      <button id="btn-connect" class="btn primary">Connect MIDI</button>
+      <button id="btn-sync" class="btn" disabled title="Read live configuration from EMP16">Sync</button>
+      <span class="sep"></span>
+      <button id="btn-save" class="btn accent" disabled title="Persist configuration to EMP16 Flash">Save Flash</button>
+      <button id="btn-export" class="btn" title="Export configuration as JSON">Export</button>
+      <label class="btn file-btn" title="Import configuration from JSON">
+        Import<input type="file" id="file-import" accept=".json" hidden />
+      </label>
+      <button id="btn-reset" class="btn danger-outline" disabled title="Restore factory defaults">Reset</button>
+      <button id="btn-dfu" class="btn danger-outline" disabled title="Reboot EMP16 into USB DFU bootloader">DFU</button>
+    </div>
+  </header>
+
+  <div id="notice-banner" class="notice hidden"></div>
+
+  <main class="layout">
+    <!-- Left / Center: Physical Avatar EMP16 Hardware Deck -->
+    <section class="deck-panel">
+      <div class="deck-utility-bar">
+        <span class="hint" id="pad-hint">Click any pad, knob, or fader to edit &bull; Shift+Click pad to preview hit LED</span>
+        <div class="quick-toggles">
+          <button id="tog-ext-led" class="pill-btn" title="Host-owned external RGB LED paint mode (same as MENU button)">External LEDs</button>
+          <button id="tog-touch-select" class="pill-btn active" title="Hit a pad or move a control on hardware to select it">Touch-to-Select</button>
+        </div>
+      </div>
+
+      <!-- Authentic Avatar EMP16 Chassis -->
+      <div class="emp-chassis" id="emp-chassis">
+        <!-- LEFT HALF: Brand, Knobs, OLED, Nav/Function Buttons, Transport & Faders -->
+        <div class="emp-left">
+          <div class="emp-brand-row">
+            <span class="emp-logo-avatar">avatar</span>
+            <span class="emp-logo-model"><strong>EMP16</strong> <span>MIDI PAD</span></span>
+          </div>
+
+          <!-- Row 1: K1..K4 Rotary Encoders -->
+          <div class="emp-knobs-top" id="knob-top-row"></div>
+
+          <!-- Row 2: Nav Encoder + OLED Screen + MENU / OK -->
+          <div class="emp-oled-row">
+            <div class="emp-nav-knob-slot" id="knob-nav-slot"></div>
+
+            <div class="emp-oled-bezel">
+              <div class="emp-oled" id="emp-oled">
+                <div class="oled-hdr" id="oled-hdr">EMP16 A -- -- LOC</div>
+                <div class="oled-body">
+                  <div class="oled-lines">
+                    <div class="oled-l1" id="oled-l1">READY</div>
+                    <div class="oled-l2" id="oled-l2">USB+BLE MIDI</div>
+                  </div>
+                  <div class="oled-mini-grid" id="oled-mini-grid"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="emp-menu-ok">
+              <div class="hw-btn-wrap">
+                <button class="hw-btn mono-btn" data-btn="1" data-mono="0" data-action="menu" title="MENU — Toggle External LED mode (or toggle Menu LED in External mode)">MENU</button>
+              </div>
+              <div class="hw-btn-wrap">
+                <button class="hw-btn mono-btn" data-btn="5" data-mono="6" data-action="ok" title="OK — Save configuration to Flash (or toggle OK LED in External mode)">OK</button>
+                <span class="silk silk-red">SET TO</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 3: 4-Way D-Pad + 2x3 Function Button Cluster -->
+          <div class="emp-nav-func-row">
+            <div class="emp-dpad">
+              <button class="hw-btn dpad-btn dpad-left" data-btn="14" title="Left (CC 114)">&lsaquo;</button>
+              <div class="dpad-mid">
+                <span class="silk silk-red">SOLO</span>
+                <button class="hw-btn dpad-btn dpad-up" data-btn="2" title="Up (CC 102)">&#9652;</button>
+                <button class="hw-btn dpad-btn dpad-down" data-btn="18" title="Down (CC 118)">&#9662;</button>
+                <span class="silk silk-red">MUTE</span>
+              </div>
+              <button class="hw-btn dpad-btn dpad-right" data-btn="6" title="Right (CC 106)">&rsaquo;</button>
+            </div>
+
+            <div class="emp-func-block">
+              <div class="emp-func-row">
+                <button class="hw-btn mono-btn" data-btn="10" data-mono="7" title="Shift (CC 110 • Mono LED bit 7)">SHIFT</button>
+                <button class="hw-btn ble-btn" data-btn="9" data-action="ble" title="Wireless — Toggle BLE MIDI (CC 109)">WIRELESS</button>
+                <button class="hw-btn mono-btn two-line" data-btn="13" data-mono="8" title="Note Repeat (CC 113 • Mono LED bit 8)">NOTE<br />REPEAT</button>
+              </div>
+              <div class="seq-divider">
+                <span></span>
+                <span class="seq-tag">SEQ</span>
+              </div>
+              <div class="emp-func-row">
+                <div class="hw-btn-wrap">
+                  <button class="hw-btn rgb-btn two-line" data-btn="22" data-rgb="5" title="Knob Bank (CC 122 • RGB LED #5)">KNOB<br />BANK</button>
+                </div>
+                <div class="hw-btn-wrap">
+                  <button class="hw-btn rgb-btn" data-btn="17" data-rgb="6" title="Step (CC 117 • RGB LED #6)">STEP</button>
+                  <span class="silk silk-red">RECORD</span>
+                </div>
+                <div class="hw-btn-wrap">
+                  <button class="hw-btn rgb-btn" data-btn="21" data-rgb="7" title="Play/Stop (CC 121 • RGB LED #7)">PLAY/STOP</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 4: 5 Vertical Transport RGB Buttons + 4 Vertical Faders (F1..F4) -->
+          <div class="emp-bottom-left">
+            <div class="emp-transport-col">
+              <button class="hw-btn rgb-btn transport-btn" data-btn="3" data-rgb="4" title="Start / Play (CC 103 • RGB LED #4)" aria-label="Start">
+                <svg viewBox="0 0 24 16"><polygon points="8,3 17,8 8,13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="hw-btn rgb-btn transport-btn" data-btn="7" data-rgb="3" title="Record (CC 107 • RGB LED #3)" aria-label="Record">
+                <svg viewBox="0 0 24 16"><circle cx="12" cy="8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+              </button>
+              <button class="hw-btn rgb-btn transport-btn" data-btn="11" data-rgb="2" title="Cycle Active (CC 111 • RGB LED #2)" aria-label="Cycle">
+                <svg viewBox="0 0 24 16"><path d="M7 10.5h7.5a3 3 0 0 0 0-6H9.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><polyline points="11.5,2.5 8.8,4.5 11.5,6.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="hw-btn rgb-btn transport-btn" data-btn="15" data-rgb="1" title="Forward (CC 115 • RGB LED #1)" aria-label="Forward">
+                <svg viewBox="0 0 24 16"><line x1="7" y1="3.5" x2="7" y2="12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="10.2" y1="3.5" x2="10.2" y2="12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><polygon points="13,3.5 19,8 13,12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="hw-btn rgb-btn transport-btn" data-btn="19" data-rgb="0" title="Rewind (CC 119 • RGB LED #0)" aria-label="Rewind">
+                <svg viewBox="0 0 24 16"><polygon points="11,3.5 5,8 11,12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><line x1="13.8" y1="3.5" x2="13.8" y2="12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="17" y1="3.5" x2="17" y2="12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+
+            <div class="emp-faders-row" id="fader-row"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT HALF: 6 Top Bank/Level Buttons + 4x4 MPC Velocity Pads -->
+        <div class="emp-right">
+          <div class="emp-top-btns">
+            <div class="hw-btn-wrap">
+              <button class="hw-btn mono-btn bank-btn" data-btn="0" data-mono="5" data-bank="0" title="Bank A (CC 100 • Mono LED bit 5)">A</button>
+            </div>
+            <div class="hw-btn-wrap">
+              <button class="hw-btn mono-btn bank-btn" data-btn="4" data-mono="4" data-bank="1" title="Bank B (CC 104 • Mono LED bit 4)">B</button>
+            </div>
+            <div class="hw-btn-wrap">
+              <button class="hw-btn mono-btn bank-btn" data-btn="8" data-mono="3" data-bank="2" title="Bank C (CC 108 • Mono LED bit 3)">C</button>
+            </div>
+            <div class="hw-btn-wrap">
+              <button class="hw-btn mono-btn bank-btn" data-btn="12" data-mono="2" data-bank="3" title="Bank D (CC 112 • Mono LED bit 2)">D</button>
+            </div>
+            <div class="hw-btn-wrap">
+              <button class="hw-btn mono-btn" data-btn="16" data-mono="1" title="16 Level (CC 116 • Mono LED bit 1)">16 LEVEL</button>
+            </div>
+            <div class="hw-btn-wrap">
+              <button class="hw-btn rgb-btn two-line" data-btn="20" data-rgb="24" data-action="full-level" title="Full Level — Toggle fixed velocity 127 (CC 120 • RGB LED #24)">FULL<br />LEVEL</button>
+              <span class="silk silk-red">HALF LEVEL</span>
+            </div>
+          </div>
+
+          <div id="pad-grid" class="emp-pad-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Tabbed Inspector -->
+    <aside class="inspector-panel">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="control">Control</button>
+        <button class="tab" data-tab="dynamics">Dynamics</button>
+        <button class="tab" data-tab="palette">LED &amp; Palette</button>
+        <button class="tab" data-tab="monitor">MIDI Log</button>
+      </nav>
+
+      <!-- Tab 1: Selected Control Editor -->
+      <div id="tab-control" class="tab-pane active">
+        <div id="editor-content"></div>
+      </div>
+
+      <!-- Tab 2: Global Pad Dynamics -->
+      <div id="tab-dynamics" class="tab-pane">
+        <div class="form-stack">
+          <div class="field-row">
+            <div class="field">
+              <label>Velocity Curve</label>
+              <select id="dyn-curve">
+                <option value="0">Linear</option>
+                <option value="1">Soft (Sensitive)</option>
+                <option value="2">Hard (Heavy)</option>
+                <option value="3">Fixed (127)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Full Level</label>
+              <button id="dyn-full-level" class="btn" type="button">Off</button>
+            </div>
+          </div>
+          <canvas id="curve-canvas" width="280" height="120"></canvas>
+
+          <div class="field">
+            <label>Trigger Threshold <span id="dyn-thresh-val" class="mono">110</span></label>
+            <input type="range" id="dyn-thresh" min="20" max="800" step="5" value="110" />
+          </div>
+
+          <div class="field">
+            <label>Max ADC (Vel 127) <span id="dyn-max-val" class="mono">2400</span></label>
+            <input type="range" id="dyn-max" min="600" max="4000" step="25" value="2400" />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label>Scan Window (ms) <span id="dyn-scan-val" class="mono">5</span></label>
+              <input type="range" id="dyn-scan" min="1" max="20" step="1" value="5" />
+            </div>
+            <div class="field">
+              <label>Retrigger Mask (ms) <span id="dyn-mask-val" class="mono">25</span></label>
+              <input type="range" id="dyn-mask" min="0" max="100" step="1" value="25" />
+            </div>
+          </div>
+
+          <div class="info-box">
+            Tip: Watch the <code>PK:</code> value on the EMP16 OLED while striking pads to dial in
+            <strong>Threshold</strong> (lightest tap) and <strong>Max ADC</strong> (hardest hit).
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: LED & 64-Color Palette Studio -->
+      <div id="tab-palette" class="tab-pane">
+        <div class="form-stack">
+          <div class="palette-controls">
+            <div>
+              <span class="small-label">Brush / Selected Slot</span>
+              <div class="brush-readout">
+                <span id="brush-swatch" class="swatch-lg"></span>
+                <span id="brush-label" class="mono">#1 (48, 0, 0)</span>
+              </div>
+            </div>
+            <div class="color-edit">
+              <label class="small-label" for="palette-picker">Edit Slot RGB</label>
+              <input type="color" id="palette-picker" value="#c00000" />
+            </div>
+          </div>
+
+          <div id="palette-grid" class="palette-grid"></div>
+
+          <div class="btn-row">
+            <button id="btn-led-rainbow" class="btn">Rainbow Pads</button>
+            <button id="btn-led-clear" class="btn">Clear All LEDs</button>
+          </div>
+          <div class="info-box">
+            Enable <strong>External LEDs</strong> (or click <strong>MENU</strong> on the deck) to paint
+            individual pads &amp; RGB buttons directly with the selected palette brush, or click any
+            single-color button to toggle its LED.
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Live MIDI Monitor -->
+      <div id="tab-monitor" class="tab-pane">
+        <div class="log-toolbar">
+          <span class="small-label">USB / BLE MIDI Stream</span>
+          <button id="btn-clear-log" class="btn sm">Clear</button>
+        </div>
+        <div id="midi-log" class="midi-log"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

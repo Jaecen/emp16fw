@@ -214,7 +214,7 @@ static const uint8_t s_str_ser[] = {
  * Driver State & MIDI Packet Ring Buffers
  * -------------------------------------------------------------------------- */
 
-#define MIDI_RING_CAP 32U /* power of 2 */
+#define MIDI_RING_CAP 64U /* power of 2 */
 
 static volatile uint8_t s_configured = 0;
 static volatile uint8_t s_pending_addr = 0;
